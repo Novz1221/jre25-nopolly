@@ -1,0 +1,42 @@
+name: Symbolize libjvm crash offsets
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "ID run build yang punya artifact jre25-debuginfo-aarch64 (angka di URL run)"
+        required: true
+      offsets:
+        description: "Offset libjvm.so, dipisah spasi"
+        required: true
+        default: "0xf50c10 0xf508f0 0xf550ac 0xfb1b80 0xac5f64 0x12b6608 0x11f9970 0xf91fc4"
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  symbolize:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Download debuginfo artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: jre25-debuginfo-aarch64
+          path: dbg
+          run-id: ${{ github.event.inputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install llvm
+        run: sudo apt update && sudo apt -y install llvm unzip
+
+      - name: Symbolize
+        run: |
+          ls -laR dbg
+          cd dbg
+          # .diz = zip berisi .debuginfo
+          for z in $(find . -name "libjvm*.diz"); do unzip -o "$z"; done
+          F=$(find . -name "libjvm*.debuginfo" | head -n 1)
+          echo "Memakai: $F"
+          echo "=== HASIL ==="
+          llvm-symbolizer --obj="$F" -f -C --inlining ${{ github.event.inputs.offsets }}
