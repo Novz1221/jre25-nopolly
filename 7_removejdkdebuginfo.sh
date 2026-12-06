@@ -58,7 +58,8 @@ fi
 # mv jreout/lib/${TARGET_JDK}/libfontmanager.diz.keep jreout/lib/${TARGET_JDK}/libfontmanager.diz
 
 #find jdkout -name "*.debuginfo" | xargs -- rm
-find jdkout -name "*.debuginfo" -exec mv {}   dizout/ \;
+find openjdk-${TARGET_VERSION}/build -type f \( -name "*.debuginfo" -o -name "*.diz" \) -exec cp {} dizout/ \;
+echo "Isi dizout:"; ls -la dizout/
 
 find jdkout -name "*.dSYM"  | xargs -- rm -rf
 
