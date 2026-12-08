@@ -30,6 +30,9 @@ findexec jdkout | xargs -- ./termux-elf-cleaner/build/termux-elf-cleaner
 
 fi
 
+# Buang binary yang tidak dipakai launcher (hanya bin/java yang dipakai)
+rm -f jreout/bin/keytool jreout/bin/rmiregistry
+
 cp -rv jre_override/lib/* jreout/lib/ || true
 
 cd jreout

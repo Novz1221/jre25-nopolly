@@ -1,0 +1,47 @@
+diff --git a/src/hotspot/share/c1/c1_GraphBuilder.cpp b/src/hotspot/share/c1/c1_GraphBuilder.cpp
+index fa291874c..ae053263b 100644
+--- a/src/hotspot/share/c1/c1_GraphBuilder.cpp
++++ b/src/hotspot/share/c1/c1_GraphBuilder.cpp
+@@ -4147,6 +4147,11 @@ bool GraphBuilder::try_method_handle_inline(ciMethod* callee, bool ignore_return
+           if (target->is_static() || target->can_be_statically_bound()) {
+             if (ciMethod::is_consistent_info(callee, target)) {
+               Bytecodes::Code bc = target->is_static() ? Bytecodes::_invokestatic : Bytecodes::_invokevirtual;
++              // Guard against unresolved (null) return types instead of crashing the compiler thread.
++              if (callee->return_type() == nullptr || target->return_type() == nullptr) {
++                print_inlining(target, "unresolved return type", /*success*/ false);
++                break;
++              }
+               ignore_return = ignore_return || (callee->return_type()->is_void() && !target->return_type()->is_void());
+               if (try_inline(target, /*holder_known*/ !callee->is_static(), ignore_return, bc)) {
+                 return true;
+@@ -4178,6 +4183,16 @@ bool GraphBuilder::try_method_handle_inline(ciMethod* callee, bool ignore_return
+       ValueType* type = apop()->type();
+       if (type->is_constant()) {
+         ciMethod* target = type->as_ObjectType()->constant_value()->as_member_name()->get_vmtarget();
++        // Guard against a missing target or unresolved (null) return types instead of
++        // crashing the compiler thread; just skip inlining through this MemberName.
++        if (target == nullptr) {
++          print_inlining(callee, "MemberName has no target", /*success*/ false);
++          break;
++        }
++        if (callee->return_type() == nullptr || target->return_type() == nullptr) {
++          print_inlining(target, "unresolved return type", /*success*/ false);
++          break;
++        }
+         ignore_return = ignore_return || (callee->return_type()->is_void() && !target->return_type()->is_void());
+         // If the target is another method handle invoke, try to recursively get
+         // a better target.
+diff --git a/src/hotspot/share/ci/ciMethod.cpp b/src/hotspot/share/ci/ciMethod.cpp
+index d3b8b8f13..930561123 100644
+--- a/src/hotspot/share/ci/ciMethod.cpp
++++ b/src/hotspot/share/ci/ciMethod.cpp
+@@ -1521,6 +1521,9 @@ bool ciMethod::is_consistent_info(ciMethod* declared_method, ciMethod* resolved_
+   }
+   // Only check the return type if the symbolic info has non-void return type.
+   // I.e. the return value of the resolved method can be dropped.
++  if (linker->return_type() == nullptr || target->return_type() == nullptr) {
++    return false; // unresolved return type: be conservative, do not inline
++  }
+   if (!linker->return_type()->is_void() &&
+       !basic_types_match(linker->return_type(), target->return_type())) {
+     return false;
