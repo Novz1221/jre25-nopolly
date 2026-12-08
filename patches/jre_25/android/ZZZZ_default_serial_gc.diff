@@ -1,0 +1,18 @@
+diff --git a/src/hotspot/share/gc/shared/gcConfig.cpp b/src/hotspot/share/gc/shared/gcConfig.cpp
+index 402bd0caa..c2e8cdbcc 100644
+--- a/src/hotspot/share/gc/shared/gcConfig.cpp
++++ b/src/hotspot/share/gc/shared/gcConfig.cpp
+@@ -95,6 +95,13 @@ void GCConfig::fail_if_non_included_gc_is_selected() {
+ }
+ 
+ void GCConfig::select_gc_ergonomically() {
++#if INCLUDE_SERIALGC
++  // Android build: default to the Serial GC when no GC was chosen explicitly.
++  // Explicit -XX:+UseG1GC / -XX:+UseParallelGC etc. still take precedence,
++  // because this function is only reached when no collector is selected.
++  FLAG_SET_ERGO_IF_DEFAULT(UseSerialGC, true);
++  return;
++#endif
+   if (os::is_server_class_machine()) {
+ #if INCLUDE_G1GC
+     FLAG_SET_ERGO_IF_DEFAULT(UseG1GC, true);

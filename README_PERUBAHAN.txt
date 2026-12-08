@@ -15,3 +15,7 @@ Perubahan untuk repo jre25-nopolly (timpa file dengan path yang sama):
    - JDK 25 diperbarui dari jdk-25.0.5.0.2-ga ke jdk-25.0.5.1-ga (rilis GA terbaru saat ini).
    - Semua patch (Android + guard C1) sudah diuji bisa diterapkan pada tag ini.
    - Kode C1/ci tidak berubah antara kedua tag, jadi guard C1 tetap diperlukan.
+5. patches/jre_25/android/ZZZZ_default_serial_gc.diff
+   - HotSpot memilih Serial GC secara bawaan bila tidak ada GC yang dipilih lewat argumen.
+   - Argumen eksplisit (-XX:+UseG1GC, -XX:+UseParallelGC, dst.) tetap menang.
+   - Gunanya: bila argumen launcher rusak/tergabung, JVM tetap memakai Serial, bukan G1.
