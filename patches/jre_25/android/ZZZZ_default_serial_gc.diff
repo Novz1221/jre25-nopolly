@@ -4,7 +4,7 @@ index 402bd0caa..c2e8cdbcc 100644
 +++ b/src/hotspot/share/gc/shared/gcConfig.cpp
 @@ -95,6 +95,16 @@ void GCConfig::fail_if_non_included_gc_is_selected() {
   }
- 
+  
   void GCConfig::select_gc_ergonomically() {
 +#if INCLUDE_SERIALGC
 +  // Android build: prefer G1 when no GC was chosen explicitly.
