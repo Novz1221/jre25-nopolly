@@ -1,17 +1,14 @@
 diff --git a/src/hotspot/share/gc/shared/gcConfig.cpp b/src/hotspot/share/gc/shared/gcConfig.cpp
-index 402bd0caa..c2e8cdbcc 100644
 --- a/src/hotspot/share/gc/shared/gcConfig.cpp
 +++ b/src/hotspot/share/gc/shared/gcConfig.cpp
-@@ -95,6 +95,13 @@ void GCConfig::fail_if_non_included_gc_is_selected() {
-  }
-  
-  void GCConfig::select_gc_ergonomically() {
+@@ -107,7 +107,7 @@ void GCConfig::select_gc_ergonomically() {
+ #elif INCLUDE_SERIALGC
+     FLAG_SET_ERGO_IF_DEFAULT(UseSerialGC, true);
+ #endif
+   } else {
+-#if INCLUDE_SERIALGC
+-    FLAG_SET_ERGO_IF_DEFAULT(UseSerialGC, true);
 +#if INCLUDE_G1GC
-+  // Android build: prefer G1 when no GC was chosen explicitly.
-+  // Explicit GC flags still take precedence.
-+  FLAG_SET_ERGO_IF_DEFAULT(UseG1GC, true);
-+  return;
-+#endif
-    if (os::is_server_class_machine()) {
- #if INCLUDE_G1GC
-     FLAG_SET_ERGO_IF_DEFAULT(UseG1GC, true);
++    FLAG_SET_ERGO_IF_DEFAULT(UseG1GC, true);
+ #endif
+   }
