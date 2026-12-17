@@ -2,20 +2,14 @@ diff --git a/src/hotspot/share/gc/shared/gcConfig.cpp b/src/hotspot/share/gc/sha
 index 402bd0caa..c2e8cdbcc 100644
 --- a/src/hotspot/share/gc/shared/gcConfig.cpp
 +++ b/src/hotspot/share/gc/shared/gcConfig.cpp
-@@ -95,6 +95,16 @@ void GCConfig::fail_if_non_included_gc_is_selected() {
+@@ -95,6 +95,13 @@ void GCConfig::fail_if_non_included_gc_is_selected() {
   }
   
   void GCConfig::select_gc_ergonomically() {
-+#if INCLUDE_SERIALGC
-+  // Android build: prefer G1 when no GC was chosen explicitly.
-+  // This avoids forcing allocation-triggered Serial GC on ARM64 devices.
-+  // Explicit -XX:+UseSerialGC / -XX:+UseParallelGC etc. still take precedence,
-+  // because this function is only reached when no collector is selected.
 +#if INCLUDE_G1GC
++  // Android build: prefer G1 when no GC was chosen explicitly.
++  // Explicit GC flags still take precedence.
 +  FLAG_SET_ERGO_IF_DEFAULT(UseG1GC, true);
-+#else
-+  FLAG_SET_ERGO_IF_DEFAULT(UseSerialGC, true);
-+#endif
 +  return;
 +#endif
     if (os::is_server_class_machine()) {
