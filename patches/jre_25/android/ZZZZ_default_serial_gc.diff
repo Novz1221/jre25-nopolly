@@ -1,7 +1,12 @@
 diff --git a/src/hotspot/share/gc/shared/gcConfig.cpp b/src/hotspot/share/gc/shared/gcConfig.cpp
 --- a/src/hotspot/share/gc/shared/gcConfig.cpp
 +++ b/src/hotspot/share/gc/shared/gcConfig.cpp
-@@ -107,7 +107,7 @@ void GCConfig::select_gc_ergonomically() {
+@@ -107,11 +107,11 @@ void GCConfig::select_gc_ergonomically() {
+   if (os::is_server_class_machine()) {
+-#if INCLUDE_G1GC
+-    FLAG_SET_ERGO_IF_DEFAULT(UseG1GC, true);
++#if INCLUDE_PARALLELGC
++    FLAG_SET_ERGO_IF_DEFAULT(UseParallelGC, true);
  #elif INCLUDE_SERIALGC
      FLAG_SET_ERGO_IF_DEFAULT(UseSerialGC, true);
  #endif
