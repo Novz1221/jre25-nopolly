@@ -1,0 +1,112 @@
+diff --git a/src/hotspot/share/code/compiledIC.cpp b/src/hotspot/share/code/compiledIC.cpp
+index 2547b871..6b6e2509 100644
+--- a/src/hotspot/share/code/compiledIC.cpp
++++ b/src/hotspot/share/code/compiledIC.cpp
+@@ -148,18 +148,25 @@ CompiledICData* CompiledIC::data() const {
+   return _data;
+ }
+ 
+-CompiledICData* data_from_reloc_iter(RelocIterator* iter) {
++CompiledICData* data_from_reloc_iter(RelocIterator* iter, CompiledICData* fallback) {
+   assert(iter->type() == relocInfo::virtual_call_type, "wrong reloc. info");
+ 
+   virtual_call_Relocation* r = iter->virtual_call_reloc();
+-  NativeMovConstReg* value = nativeMovConstReg_at(r->cached_value());
+-
++  address cached_value = r->cached_value();
++  nmethod* nm = iter->code();
++  if (cached_value == nullptr || nm == nullptr || !nm->contains(cached_value)) {
++    // Defensive: a malformed relocation must not turn into a null/invalid
++    // instruction dereference during GC or deoptimization.
++    return fallback;
++  }
++  NativeMovConstReg* value = nativeMovConstReg_at(cached_value);
+   return (CompiledICData*)value->data();
+ }
+ 
+ CompiledIC::CompiledIC(RelocIterator* iter)
+   : _method(iter->code()),
+-    _data(data_from_reloc_iter(iter)),
++    _fallback_data(),
++    _data(data_from_reloc_iter(iter, &_fallback_data)),
+     _call(nativeCall_at(iter->addr()))
+ {
+   assert(_method != nullptr, "must pass compiled method");
+diff --git a/src/hotspot/share/code/compiledIC.hpp b/src/hotspot/share/code/compiledIC.hpp
+index 624c1b42..d56e317f 100644
+--- a/src/hotspot/share/code/compiledIC.hpp
++++ b/src/hotspot/share/code/compiledIC.hpp
+@@ -99,6 +99,8 @@ class CompiledICData : public CHeapObj<mtCode> {
+ class CompiledIC: public ResourceObj {
+ private:
+   nmethod* _method;
++  // Storage used if a malformed virtual-call relocation has no usable cached value.
++  CompiledICData _fallback_data;
+   CompiledICData* _data;
+   NativeCall* _call;
+ 
+diff --git a/src/hotspot/share/code/nmethod.cpp b/src/hotspot/share/code/nmethod.cpp
+index 4d39b715..5477311d 100644
+--- a/src/hotspot/share/code/nmethod.cpp
++++ b/src/hotspot/share/code/nmethod.cpp
+@@ -877,7 +877,14 @@ void nmethod::cleanup_inline_caches_impl(bool unloading_occurred, bool clean_all
+ 
+     switch (iter.type()) {
+ 
+-    case relocInfo::virtual_call_type:
++    case relocInfo::virtual_call_type: {
++      virtual_call_Relocation* r = iter.virtual_call_reloc();
++      address cached_value = r->cached_value();
++      if (cached_value == nullptr || !contains(cached_value)) {
++        // Malformed virtual-call relocation: skip it instead of dereferencing
++        // a null or out-of-range cached value.
++        break;
++      }
+       if (unloading_occurred) {
+         // If class unloading occurred we first clear ICs where the cached metadata
+         // is referring to an unloaded klass or method.
+@@ -886,6 +893,7 @@ void nmethod::cleanup_inline_caches_impl(bool unloading_occurred, bool clean_all
+ 
+       clean_if_nmethod_is_unloaded(CompiledIC_at(&iter), this, clean_all);
+       break;
++    }
+ 
+     case relocInfo::opt_virtual_call_type:
+     case relocInfo::static_call_type:
+@@ -1813,8 +1821,11 @@ void nmethod::finalize_relocations() {
+   while (iter.next()) {
+     if (iter.type() == relocInfo::virtual_call_type) {
+       virtual_call_Relocation* r = iter.virtual_call_reloc();
+-      NativeMovConstReg* value = nativeMovConstReg_at(r->cached_value());
+-      virtual_call_data.append(value);
++      address cached_value = r->cached_value();
++      if (cached_value != nullptr && contains(cached_value)) {
++        NativeMovConstReg* value = nativeMovConstReg_at(cached_value);
++        virtual_call_data.append(value);
++      }
+     } else if (iter.type() == relocInfo::post_call_nop_type) {
+       post_call_nop_Relocation* const reloc = iter.post_call_nop_reloc();
+       address pc = reloc->addr();
+diff --git a/src/hotspot/share/code/relocInfo.cpp b/src/hotspot/share/code/relocInfo.cpp
+index 8fc22596..cd508480 100644
+--- a/src/hotspot/share/code/relocInfo.cpp
++++ b/src/hotspot/share/code/relocInfo.cpp
+@@ -635,7 +635,7 @@ void metadata_Relocation::fix_metadata_relocation() {
+ }
+ 
+ address virtual_call_Relocation::cached_value() {
+-  assert(_cached_value != nullptr && _cached_value < addr(), "must precede ic_call");
++  assert(_cached_value == nullptr || _cached_value < addr(), "must precede ic_call");
+   return _cached_value;
+ }
+ 
+@@ -649,6 +649,9 @@ Method* virtual_call_Relocation::method_value() {
+ }
+ 
+ void virtual_call_Relocation::clear_inline_cache() {
++  if (_cached_value == nullptr) {
++    return; // malformed relocation: nothing safe to patch
++  }
+   ResourceMark rm;
+   CompiledIC* icache = CompiledIC_at(this);
+   icache->set_to_clean();
