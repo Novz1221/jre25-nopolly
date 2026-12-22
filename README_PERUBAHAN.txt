@@ -16,6 +16,19 @@ Perubahan untuk repo jre25-nopolly (timpa file dengan path yang sama):
    - Semua patch (Android + guard C1) sudah diuji bisa diterapkan pada tag ini.
    - Kode C1/ci tidak berubah antara kedua tag, jadi guard C1 tetap diperlukan.
 5. patches/jre_25/android/ZZZZ_default_serial_gc.diff
-   - HotSpot memilih Serial GC secara bawaan bila tidak ada GC yang dipilih lewat argumen.
+   - HotSpot memilih Parallel GC secara bawaan (fallback Serial bila Parallel tidak tersedia)
+     bila tidak ada GC yang dipilih lewat argumen.
    - Argumen eksplisit (-XX:+UseG1GC, -XX:+UseParallelGC, dst.) tetap menang.
-   - Gunanya: bila argumen launcher rusak/tergabung, JVM tetap memakai Serial, bukan G1.
+   - Gunanya: bila argumen launcher rusak/tergabung, JVM tidak memilih G1 di perangkat
+     dengan RAM kecil/swap tinggi (G1 remark memicu crash pada build Internal-25).
+   - Patch ini sempat dihapus di commit 8b40184; dikembalikan di sini.
+6. patches/jre_25/android/ZZZZ_guard_virtual_call_cached_value.diff
+   - Ditambah guard CodeBlob nullptr di clean_if_nmethod_is_unloaded() (commit e15db2a).
+   - Perbaikan crash SIGSEGV di GC thread (si_addr 0x38) saat G1PauseRemark/class unloading.
+   - Symbolisasi offset libjvm 0xf4e9a4/0xf4e770/0xf53004 menunjukkan:
+     CodeBlob::is_nmethod() <- clean_if_nmethod_is_unloaded<CompiledDirectCall>()
+     <- nmethod::cleanup_inline_caches_impl() <- CodeCacheUnloadingTask::work().
+   - CodeCache::find_blob(callsite->destination()) bisa mengembalikan nullptr untuk
+     callsite basi; sekarang dicek sebelum cb->is_nmethod().
+   - Guard cached_value saja tidak cukup karena crash ini lewat jalur
+     static/opt_virtual call (CompiledDirectCall), bukan virtual call.
