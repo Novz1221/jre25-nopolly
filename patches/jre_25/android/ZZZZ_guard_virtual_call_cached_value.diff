@@ -49,6 +49,16 @@ diff --git a/src/hotspot/share/code/nmethod.cpp b/src/hotspot/share/code/nmethod
 index 4d39b715..5477311d 100644
 --- a/src/hotspot/share/code/nmethod.cpp
 +++ b/src/hotspot/share/code/nmethod.cpp
+@@ -806,8 +806,8 @@ static void clean_ic_if_metadata_is_dead(CompiledIC *ic) {
+ // Clean references to unloaded nmethods at addr from this one, which is not unloaded.
+ template <typename CallsiteT>
+ static void clean_if_nmethod_is_unloaded(CallsiteT* callsite, nmethod* from,
+                                          bool clean_all) {
+   CodeBlob* cb = CodeCache::find_blob(callsite->destination());
+-  if (!cb->is_nmethod()) {
++  if (cb == nullptr || !cb->is_nmethod()) {
+     return;
+   }
 @@ -877,7 +877,14 @@ void nmethod::cleanup_inline_caches_impl(bool unloading_occurred, bool clean_all
  
      switch (iter.type()) {
