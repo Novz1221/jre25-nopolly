@@ -10,6 +10,10 @@ on:
         description: "Offset libjvm.so, dipisah spasi"
         required: true
         default: "0xf50c10 0xf508f0 0xf550ac 0xfb1b80 0xac5f64 0x12b6608 0x11f9970 0xf91fc4"
+      disassemble:
+        description: "Show instructions around the first offset from the same build"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -31,12 +35,49 @@ jobs:
         run: sudo apt update && sudo apt -y install llvm unzip
 
       - name: Symbolize
+        env:
+          OFFSETS: ${{ inputs.offsets }}
         run: |
-          ls -laR dbg
+          if [[ ! $OFFSETS =~ ^0[xX][0-9a-fA-F]+([[:blank:]]+0[xX][0-9a-fA-F]+)*$ ]]; then
+            echo 'Expected space-separated hexadecimal offsets' >&2
+            exit 1
+          fi
+          read -ra offsets <<< "$OFFSETS"
           cd dbg
           # .diz = zip berisi .debuginfo
-          for z in $(find . -name "libjvm*.diz"); do unzip -o "$z"; done
-          F=$(find . -name "libjvm*.debuginfo" | head -n 1)
+          while IFS= read -r -d '' z; do unzip -o "$z"; done < <(find . -name 'libjvm*.diz' -print0)
+          F=$(find . -name 'libjvm*.debuginfo' -print -quit)
+          test -n "$F"
           echo "Memakai: $F"
           echo "=== HASIL ==="
-          llvm-symbolizer --obj="$F" -f -C --inlining ${{ github.event.inputs.offsets }}
+          printf '%s\n' "${offsets[@]}" | llvm-symbolizer --print-address --obj="$F" -f -C --inlining
+
+      - name: Download matching Android runtime
+        if: inputs.disassemble
+        uses: actions/download-artifact@v4
+        with:
+          name: jre25-aarch64
+          path: runtime
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Disassemble faulting instruction
+        if: inputs.disassemble
+        env:
+          OFFSETS: ${{ inputs.offsets }}
+        run: |
+          archive=$(find runtime -name 'jre25-*.tar.xz' -print -quit)
+          test -n "$archive"
+          member=$(tar -tJf "$archive" | awk '/(^|\/)lib\/server\/libjvm\.so$/ { print; n++ } END { if (n != 1) exit 1 }')
+          tar -xJOf "$archive" "$member" > libjvm.so
+          debug=$(find dbg -name 'libjvm*.debuginfo' -print -quit)
+          build_id() { llvm-readelf --notes "$1" | awk '/Build ID:/ { print $3 }'; }
+          id=$(build_id libjvm.so)
+          test -n "$id" && test "$id" = "$(build_id "$debug")" || {
+            echo 'Runtime and debug build IDs could not be matched' >&2
+            exit 1
+          }
+          read -ra offsets <<< "$OFFSETS"
+          pc=$((offsets[0]))
+          printf 'Build ID: %s\nFaulting offset: 0x%x\n' "$id" "$pc"
+          llvm-objdump -d --start-address="$((pc > 32 ? pc - 32 : 0))" --stop-address="$((pc + 20))" libjvm.so
