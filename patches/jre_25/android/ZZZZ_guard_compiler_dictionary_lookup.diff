@@ -1,0 +1,61 @@
+diff --git a/src/hotspot/share/classfile/dictionary.cpp b/src/hotspot/share/classfile/dictionary.cpp
+--- a/src/hotspot/share/classfile/dictionary.cpp
++++ b/src/hotspot/share/classfile/dictionary.cpp
+@@ -30,7 +30,10 @@
+ #include "memory/iterator.hpp"
+ #include "memory/metaspaceClosure.hpp"
+ #include "memory/resourceArea.hpp"
++#include "oops/compressedKlass.hpp"
+ #include "oops/instanceKlass.hpp"
++#include "runtime/globals.hpp"
++#include "runtime/thread.hpp"
+ #include "utilities/concurrentHashTable.inline.hpp"
+ #include "utilities/ostream.hpp"
+ #include "utilities/tableStatistics.hpp"
+@@ -116,13 +119,24 @@
+ class DictionaryLookup : StackObj {
+ private:
+   Symbol* _name;
++  const bool _check_range;
++  bool _invalid_entry = false;
+ public:
+-  DictionaryLookup(Symbol* name) : _name(name) { }
++  DictionaryLookup(Symbol* name, bool check_range = false)
++    : _name(name), _check_range(check_range) { }
++  bool invalid_entry() const { return _invalid_entry; }
+   uintx get_hash() const {
+     return _name->identity_hash();
+   }
+   bool equals(InstanceKlass** value) {
+     InstanceKlass* entry = *value;
++    // A dictionary node must contain a full pointer, never a narrow ID.
++    // For speculative compiler reads skip impossible candidates, without
++    // guessing their identity or changing the shared table.
++    if (_check_range && !CompressedKlassPointers::is_encodable(entry)) {
++      _invalid_entry = true;
++      return false;
++    }
+     return (entry->name() == _name);
+   }
+   bool is_dead(InstanceKlass** value) {
+@@ -170,7 +184,8 @@
+ // the table is read here, so the caller will not see the new entry.
+ // The entry may be accessed by the VM thread in verification.
+ InstanceKlass* Dictionary::find_class(Thread* current, Symbol* class_name) {
+-  DictionaryLookup lookup(class_name);
++  DictionaryLookup lookup(class_name, UseCompressedClassPointers &&
++                                      current->is_Compiler_thread());
+   InstanceKlass* result = nullptr;
+   auto get = [&] (InstanceKlass** value) {
+     // function called if value is found so is never null
+@@ -178,6 +193,10 @@
+   };
+   bool needs_rehashing = false;
+   _table->get(current, lookup, get, &needs_rehashing);
++  // Log outside the concurrent table's read-side critical section.
++  if (lookup.invalid_entry()) {
++    log_warning(class, load)("Compiler skipped an invalid class dictionary pointer");
++  }
+   assert (!needs_rehashing, "should never need rehashing");
+   return result;
+ }
