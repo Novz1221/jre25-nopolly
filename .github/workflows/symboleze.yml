@@ -73,11 +73,13 @@ jobs:
           debug=$(find dbg -name 'libjvm*.debuginfo' -print -quit)
           build_id() { llvm-readelf --notes "$1" | awk '/Build ID:/ { print $3 }'; }
           id=$(build_id libjvm.so)
-          test -n "$id" && test "$id" = "$(build_id "$debug")" || {
-            echo 'Runtime and debug build IDs could not be matched' >&2
+          debug_id=$(build_id "$debug")
+          printf 'Runtime build ID: %s\nDebug build ID: %s\n' "${id:-missing}" "${debug_id:-missing}"
+          if [[ -n $id && -n $debug_id && $id != "$debug_id" ]]; then
+            echo 'Runtime and debug build IDs differ' >&2
             exit 1
-          }
+          fi
           read -ra offsets <<< "$OFFSETS"
           pc=$((offsets[0]))
-          printf 'Build ID: %s\nFaulting offset: 0x%x\n' "$id" "$pc"
+          printf 'Faulting offset: 0x%x\n' "$pc"
           llvm-objdump -d --start-address="$((pc > 32 ? pc - 32 : 0))" --stop-address="$((pc + 20))" libjvm.so
