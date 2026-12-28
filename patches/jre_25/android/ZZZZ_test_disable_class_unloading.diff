@@ -1,0 +1,12 @@
+diff --git a/src/hotspot/share/runtime/globals.hpp b/src/hotspot/share/runtime/globals.hpp
+--- a/src/hotspot/share/runtime/globals.hpp
++++ b/src/hotspot/share/runtime/globals.hpp
+@@ -703,7 +703,7 @@
+   develop(bool, PrintCodeCacheExtension, false,                             \
+           "Print extension of code cache")                                  \
+                                                                             \
+-  product(bool, ClassUnloading, true,                                       \
++  product(bool, ClassUnloading, false,                                      \
+           "Do unloading of classes")                                        \
+                                                                             \
+   product(bool, ClassUnloadingWithConcurrentMark, true,                     \
