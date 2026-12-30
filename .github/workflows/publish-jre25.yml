@@ -1,0 +1,29 @@
+name: Publish tested JRE 25 release asset
+on:
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Download existing experimental runtime
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          repository: Novz1221/jre25-nopolly
+          run-id: 52359690631
+          name: jre25-pojav-nopolly
+          path: runtime
+      - name: Validate and replace release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s runtime/jre25-pojav.zip
+          unzip -t runtime/jre25-pojav.zip
+          cp runtime/jre25-pojav.zip jre25.zip
+          gh release upload jre jre25.zip --clobber --repo Novz1221/jre25-nopolly
+          sha256sum jre25.zip >> "$GITHUB_STEP_SUMMARY"
